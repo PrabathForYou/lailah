@@ -1,11 +1,11 @@
 import axios from 'axios';
-import { Product } from '../interfaces/Product';
+import Cookies from 'js-cookie';
 
-const API_URL = 'http://localhost:8082/api';
+const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8082/api';
 
 // Helper to get auth token
 const getAuthHeaders = () => {
-  const token = localStorage.getItem('token');
+  const token = Cookies.get('auth_token');
   return {
     headers: {
       Authorization: `Bearer ${token}`
