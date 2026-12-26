@@ -1,0 +1,60 @@
+services:
+  backend:
+    image: ghcr.io/prabathforyou/lailah/backend:latest
+    container_name: lailah_backend
+    restart: unless-stopped
+    mem_limit: 256m
+    env_file: .env
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    ports:
+      - "127.0.0.1:8082:80"
+    networks:
+      - lailah_network
+
+  frontend:
+    image: ghcr.io/prabathforyou/lailah/frontend:latest
+    container_name: lailah_frontend
+    restart: unless-stopped
+    mem_limit: 128m
+    ports:
+      - "127.0.0.1:3001:80"
+    networks:
+      - lailah_network
+
+  db:
+    image: postgres:13
+    container_name: lailah_db
+    restart: unless-stopped
+    mem_limit: 256m
+    environment:
+      POSTGRES_USER: lailah
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+      POSTGRES_DB: lailah
+    volumes:
+      - lailah_db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U lailah -d lailah"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - lailah_network
+
+  redis:
+    image: redis:7-alpine
+    container_name: lailah_redis
+    restart: unless-stopped
+    mem_limit: 128m
+    networks:
+      - lailah_network
+
+networks:
+  lailah_network:
+    driver: bridge
+
+volumes:
+  lailah_db_data:

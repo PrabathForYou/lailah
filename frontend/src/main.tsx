@@ -8,7 +8,7 @@ import 'react-toastify/dist/ReactToastify.css'
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <BrowserRouter>
+    <BrowserRouter basename={import.meta.env.BASE_URL}>
       <ToastContainer position="top-right" autoClose={5000} />
       <App />
     </BrowserRouter>

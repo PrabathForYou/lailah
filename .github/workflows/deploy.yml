@@ -125,18 +125,75 @@ jobs:
           push: true
           tags: ${{ steps.meta-frontend.outputs.tags }}
           labels: ${{ steps.meta-frontend.outputs.labels }}
+          build-args: |
+            VITE_BASE_PATH=/lailah/
+            VITE_API_URL=https://api.prabath.online/lailah-api/api
+            VITE_BACKEND_API_URL=https://api.prabath.online/lailah-api/api
           cache-from: type=gha,scope=frontend
           cache-to: type=gha,mode=max,scope=frontend
 
       - name: Deploy to VPS via SSH
         env:
-          SSH_HOST: 140.245.249.73
-          SSH_USER: deploy
-          SSH_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          SSH_HOST: ${{ secrets.VPS_HOST }}
+          SSH_USER: ${{ secrets.VPS_USER }}
+          SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          GHCR_USER: ${{ github.actor }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GATEWAY_TOKEN: ${{ secrets.GATEWAY_API_TOKEN }}
         run: |
+          set -euo pipefail
           mkdir -p ~/.ssh
           chmod 700 ~/.ssh
           printf '%s\n' "$SSH_KEY" | tr -d '\r' > ~/.ssh/deploy_key
           chmod 600 ~/.ssh/deploy_key
-          ssh-keyscan -H "$SSH_HOST" >> ~/.ssh/known_hosts
-          ssh -i ~/.ssh/deploy_key "${SSH_USER}@${SSH_HOST}" 'docker compose pull && docker compose up -d'
+          ssh-keyscan -H "$SSH_HOST" >> ~/.ssh/known_hosts 2>/dev/null
+          SSH_OPTS=(-i ~/.ssh/deploy_key -o StrictHostKeyChecking=yes)
+          REMOTE="${SSH_USER}@${SSH_HOST}"
+
+          ssh "${SSH_OPTS[@]}" "$REMOTE" "mkdir -p /opt/apps/lailah"
+          scp "${SSH_OPTS[@]}" docker-compose.prod.yml "${REMOTE}:/opt/apps/lailah/docker-compose.prod.yml"
+
+          ssh "${SSH_OPTS[@]}" "$REMOTE" "bash -s" <<REMOTE_EOF
+          set -euo pipefail
+          cd /opt/apps/lailah
+
+          if [ ! -f .env ]; then
+            umask 077
+            APP_KEY_VAL="\$(openssl rand -base64 32)"
+            DB_PASS_VAL="\$(openssl rand -hex 16)"
+            {
+              echo "APP_NAME=Lailah"
+              echo "APP_ENV=production"
+              echo "APP_DEBUG=false"
+              echo "APP_KEY=base64:\${APP_KEY_VAL}"
+              echo "APP_URL=https://api.prabath.online/lailah-api"
+              echo "DB_CONNECTION=pgsql"
+              echo "DB_HOST=db"
+              echo "DB_PORT=5432"
+              echo "DB_DATABASE=lailah"
+              echo "DB_USERNAME=lailah"
+              echo "DB_PASSWORD=\${DB_PASS_VAL}"
+              echo "REDIS_HOST=redis"
+              echo "REDIS_PORT=6379"
+              echo "CACHE_DRIVER=file"
+              echo "SESSION_DRIVER=redis"
+              echo "QUEUE_CONNECTION=sync"
+              echo "LOG_CHANNEL=stack"
+            } > .env
+            chmod 600 .env
+          fi
+
+          echo '${GHCR_TOKEN}' | docker login ghcr.io -u '${GHCR_USER}' --password-stdin
+          docker compose -f docker-compose.prod.yml pull
+          docker compose -f docker-compose.prod.yml up -d --remove-orphans
+          docker compose -f docker-compose.prod.yml exec -T backend php artisan migrate --force
+
+          register_route() {
+            curl -sS -f -X POST http://127.0.0.1:9090/routes \
+              -H "Authorization: Bearer ${GATEWAY_TOKEN}" \
+              -H "Content-Type: application/json" \
+              -d "\$1"
+          }
+          register_route '{"app_name":"lailah-api","route_prefix":"/lailah-api","upstream_port":8082}'
+          register_route '{"app_name":"lailah-frontend","route_prefix":"/lailah","upstream_port":3001}'
+          REMOTE_EOF
