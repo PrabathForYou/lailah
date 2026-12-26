@@ -1,5 +1,6 @@
 import axios from 'axios';
 import Cookies from 'js-cookie';
+import type { UserCreateRequestPayload } from '../interfaces/auth/UserCreateRequestPayload';
 
 const API_BASE_URL = import.meta.env.VITE_BACKEND_API_URL;
 
@@ -16,6 +17,13 @@ function loginUser(email: string, password: string) {
     });
 }
 
+async function registerUser(payload: UserCreateRequestPayload) {
+    const response = await axios.post(`${API_BASE_URL}/user`, payload, {
+        headers: { Accept: "application/json" },
+    });
+    return response.data;
+}
+
 function storeAuthToken(token: string) {
     Cookies.set('bearerToken', token, { expires: 7 });
 }
@@ -25,4 +33,4 @@ function getAuthToken() {
     return Cookies.get('bearerToken');
 }
 
-export { loginUser, storeAuthToken, getAuthToken };
+export { loginUser, registerUser, storeAuthToken, getAuthToken };
