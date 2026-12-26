@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { loginUser } from "../../services/authService";
 import logoBackgroundRemoved from "../../assets/logo-background-removed.png";
 import { toast } from "react-toastify";
@@ -140,12 +141,12 @@ const LoginPage = () => {
           {/* Register Link */}
           <p className="text-center text-sm text-gray-400">
             New on our platform?{" "}
-            <a
-              href="#"
+            <Link
+              to="/register"
               className="font-medium text-purple-500 hover:text-purple-400 transition-colors"
             >
               Create an account
-            </a>
+            </Link>
           </p>
 
           {/* Divider */}
