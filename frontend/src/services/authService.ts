@@ -33,4 +33,8 @@ function getAuthToken() {
     return Cookies.get('bearerToken');
 }
 
-export { loginUser, registerUser, storeAuthToken, getAuthToken };
+function logoutUser() {
+    Cookies.remove('bearerToken');
+}
+
+export { loginUser, registerUser, storeAuthToken, getAuthToken, logoutUser };
