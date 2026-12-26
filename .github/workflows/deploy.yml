@@ -146,7 +146,7 @@ jobs:
           chmod 700 ~/.ssh
           printf '%s\n' "$SSH_KEY" | tr -d '\r' > ~/.ssh/deploy_key
           chmod 600 ~/.ssh/deploy_key
-          ssh-keyscan -H "$SSH_HOST" >> ~/.ssh/known_hosts 2>/dev/null
+          ssh-keyscan -H "$SSH_HOST" >> ~/.ssh/known_hosts 2>/dev/null || true
           SSH_OPTS=(-i ~/.ssh/deploy_key -o StrictHostKeyChecking=yes)
           REMOTE="${SSH_USER}@${SSH_HOST}"
 
@@ -186,7 +186,7 @@ jobs:
           echo '${GHCR_TOKEN}' | docker login ghcr.io -u '${GHCR_USER}' --password-stdin
           docker compose -f docker-compose.prod.yml pull
           docker compose -f docker-compose.prod.yml up -d --remove-orphans
-          docker compose -f docker-compose.prod.yml exec -T backend php artisan migrate --force
+          docker compose -f docker-compose.prod.yml exec -T backend php artisan migrate --force < /dev/null
 
           register_route() {
             curl -sS -f -X POST http://127.0.0.1:9090/routes \
