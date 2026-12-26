@@ -18,7 +18,7 @@ class RedisTokenAuth
 
     public function handle(Request $request, Closure $next)
     {
-        $token = $request->bearerToken();
+        $token = $request->bearerToken() ?? $request->cookie('auth_token');
 
         if (!$token) {
             return response()->json(['message' => 'Unauthenticated.'], 401);
