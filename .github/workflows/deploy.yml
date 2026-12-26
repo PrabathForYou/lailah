@@ -9,15 +9,16 @@ jobs:
   test:
     runs-on: ubuntu-latest
     services:
-      mysql:
-        image: mysql:8.0
+      postgres:
+        image: postgres:13
         env:
-          MYSQL_ROOT_PASSWORD: password
-          MYSQL_DATABASE: testing
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: password
+          POSTGRES_DB: testing
         ports:
-          - 3306:3306
+          - 5432:5432
         options: >-
-          --health-cmd="mysqladmin ping"
+          --health-cmd="pg_isready -U postgres"
           --health-interval=10s
           --health-timeout=5s
           --health-retries=5
@@ -37,7 +38,7 @@ jobs:
         uses: shivammathur/setup-php@v2
         with:
           php-version: '8.4'
-          extensions: pdo_mysql, redis
+          extensions: pdo_pgsql, redis
 
       - name: Install Backend Dependencies
         working-directory: ./backend
@@ -55,11 +56,11 @@ jobs:
       - name: Run Backend Tests
         working-directory: ./backend
         env:
-          DB_CONNECTION: mysql
+          DB_CONNECTION: pgsql
           DB_HOST: 127.0.0.1
-          DB_PORT: 3306
+          DB_PORT: 5432
           DB_DATABASE: testing
-          DB_USERNAME: root
+          DB_USERNAME: postgres
           DB_PASSWORD: password
           REDIS_HOST: 127.0.0.1
           REDIS_PORT: 6379
@@ -166,7 +167,7 @@ jobs:
               echo "APP_ENV=production"
               echo "APP_DEBUG=false"
               echo "APP_KEY=base64:\${APP_KEY_VAL}"
-              echo "APP_URL=https://api.prabath.online/lailah-api"
+              echo "APP_URL=https://api.prabath.online"
               echo "DB_CONNECTION=pgsql"
               echo "DB_HOST=db"
               echo "DB_PORT=5432"
