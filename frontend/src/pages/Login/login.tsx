@@ -1,20 +1,30 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { loginUser } from "../../services/authService";
 import logoBackgroundRemoved from "../../assets/logo-background-removed.png";
 import { toast } from "react-toastify";
 
 const LoginPage = () => {
+  const navigate = useNavigate();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
   const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setError("");
-    loginUser(email, password).catch((err) => {
-      setError("Login Failed becuase of " + err.message);
-    });
+    setLoading(true);
+    loginUser(email, password)
+      .then(() => {
+        navigate("/dashboard", { replace: true });
+      })
+      .catch((err) => {
+        setError("Login Failed becuase of " + err.message);
+      })
+      .finally(() => {
+        setLoading(false);
+      });
   };
 
   useEffect(() => {
@@ -133,7 +143,8 @@ const LoginPage = () => {
           {/* Submit Button */}
           <button
             type="submit"
-            className="w-full rounded-lg bg-[#2d2a2d] border border-[#3d3a3d] py-2.5 text-sm font-medium text-white hover:bg-[#3d3a3d] transition-colors"
+            disabled={loading}
+            className="w-full rounded-lg bg-[#2d2a2d] border border-[#3d3a3d] py-2.5 text-sm font-medium text-white hover:bg-[#3d3a3d] transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
           >
             Sign in to Lailah
           </button>
