@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Category;
 use App\Models\Product;
 use App\Models\User;
 use App\Services\RedisTokenService;
@@ -38,6 +39,61 @@ class ProductApiTest extends TestCase
                 'price' => 100,
                 'stock_quantity' => 10,
             ]);
-        $response->assertStatus(201);
+        $response->assertStatus(201)
+            ->assertJsonFragment(['is_active' => true]);
+    }
+
+    public function test_can_create_and_update_product_with_category_and_is_active()
+    {
+        $category = Category::factory()->create();
+
+        $createResponse = $this->withHeader('Authorization', 'Bearer ' . $this->token)
+            ->postJson('/api/products', [
+                'name' => 'Categorized Product',
+                'price' => 75.50,
+                'stock_quantity' => 5,
+                'category_id' => $category->id,
+                'is_active' => false,
+            ]);
+
+        $createResponse->assertStatus(201)
+            ->assertJsonFragment([
+                'category_id' => $category->id,
+                'is_active' => false,
+            ]);
+
+        $productId = $createResponse->json('id');
+
+        $updateResponse = $this->withHeader('Authorization', 'Bearer ' . $this->token)
+            ->putJson("/api/products/{$productId}", [
+                'is_active' => true,
+            ]);
+
+        $updateResponse->assertStatus(200)
+            ->assertJsonFragment(['is_active' => true]);
+
+        $this->assertTrue(Product::find($productId)->is_active);
+    }
+
+    public function test_rejects_nonexistent_category_when_creating_product()
+    {
+        $response = $this->withHeader('Authorization', 'Bearer ' . $this->token)
+            ->postJson('/api/products', [
+                'name' => 'Invalid Category Product',
+                'price' => 25,
+                'stock_quantity' => 5,
+                'category_id' => 999999,
+            ]);
+
+        $response->assertStatus(422)
+            ->assertJsonValidationErrors(['category_id']);
+    }
+
+    public function test_active_scope_filters_inactive_products()
+    {
+        Product::factory()->count(2)->create(['is_active' => true]);
+        Product::factory()->create(['is_active' => false]);
+
+        $this->assertCount(2, Product::active()->get());
     }
 }

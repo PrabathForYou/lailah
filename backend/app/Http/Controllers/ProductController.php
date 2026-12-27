@@ -17,9 +17,10 @@ class ProductController extends Controller
         $validated = $request->validate([
             'name' => 'required|string|max:255',
             'description' => 'nullable|string',
-            'price' => 'required|numeric',
-            'stock_quantity' => 'required|integer',
-            'category_id' => 'nullable|integer',
+            'price' => 'required|numeric|min:0',
+            'stock_quantity' => 'required|integer|min:0',
+            'category_id' => 'nullable|integer|exists:categories,id',
+            'is_active' => 'sometimes|boolean',
         ]);
 
         return Product::create($validated);
@@ -36,9 +37,10 @@ class ProductController extends Controller
         $validated = $request->validate([
             'name' => 'string|max:255',
             'description' => 'nullable|string',
-            'price' => 'numeric',
-            'stock_quantity' => 'integer',
-            'category_id' => 'nullable|integer',
+            'price' => 'numeric|min:0',
+            'stock_quantity' => 'integer|min:0',
+            'category_id' => 'nullable|integer|exists:categories,id',
+            'is_active' => 'sometimes|boolean',
         ]);
         $product->update($validated);
         return $product;
