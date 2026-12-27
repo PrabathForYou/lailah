@@ -57,6 +57,42 @@ class Product extends Model
     }
 
     /**
+     * Scope a query to only include products with at least the given stock quantity.
+     */
+    public function scopeInStock(Builder $query, int $quantity = 1): Builder
+    {
+        return $query->where('stock_quantity', '>=', $quantity);
+    }
+
+    /**
+     * Scope a query to only include active products with sufficient stock for an order.
+     */
+    public function scopeAvailableForOrder(Builder $query, int $quantity = 1): Builder
+    {
+        return $query->active()->inStock($quantity);
+    }
+
+    /**
+     * Scope a query to lock specific products in deterministic ID order.
+     *
+     * @param  iterable<int, int|string>  $productIds
+     */
+    public function scopeLockForOrder(Builder $query, iterable $productIds): Builder
+    {
+        $sortedIds = collect($productIds)
+            ->map(fn ($id) => (int) $id)
+            ->unique()
+            ->sort()
+            ->values()
+            ->all();
+
+        return $query
+            ->whereKey($sortedIds)
+            ->orderBy('id')
+            ->lockForUpdate();
+    }
+
+    /**
      * Get the category that owns the product.
      */
     public function category(): BelongsTo

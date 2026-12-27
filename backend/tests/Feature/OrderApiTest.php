@@ -157,4 +157,57 @@ class OrderApiTest extends TestCase
         $this->assertSame(10, $product->fresh()->stock_quantity);
         $this->assertSame(0, Order::count());
     }
+
+    public function test_can_order_duplicate_product_items_within_available_stock()
+    {
+        $product = Product::factory()->create([
+            'price' => 30,
+            'stock_quantity' => 5,
+            'is_active' => true,
+        ]);
+
+        $response = $this->withHeader('Authorization', 'Bearer ' . $this->token)
+            ->postJson('/api/orders', [
+                'items' => [
+                    ['product_id' => $product->id, 'quantity' => 2, 'price' => 30],
+                    ['product_id' => $product->id, 'quantity' => 3, 'price' => 30],
+                ],
+            ]);
+
+        $response->assertStatus(201);
+        $this->assertSame(0, $product->fresh()->stock_quantity);
+        $this->assertDatabaseCount('orders', 1);
+        $this->assertDatabaseCount('order_items', 2);
+        $this->assertSame('150.00', Order::first()->total_price);
+    }
+
+    public function test_collects_validation_errors_across_multiple_invalid_items()
+    {
+        $inactiveProduct = Product::factory()->create([
+            'price' => 20,
+            'stock_quantity' => 10,
+            'is_active' => false,
+        ]);
+        $lowStockProduct = Product::factory()->create([
+            'price' => 40,
+            'stock_quantity' => 1,
+            'is_active' => true,
+        ]);
+
+        $response = $this->withHeader('Authorization', 'Bearer ' . $this->token)
+            ->postJson('/api/orders', [
+                'items' => [
+                    ['product_id' => $inactiveProduct->id, 'quantity' => 1, 'price' => 20],
+                    ['product_id' => $lowStockProduct->id, 'quantity' => 3, 'price' => 40],
+                ],
+            ]);
+
+        $response->assertStatus(422)
+            ->assertJsonValidationErrors(['items.0.product_id', 'items.1.quantity']);
+
+        $this->assertSame(10, $inactiveProduct->fresh()->stock_quantity);
+        $this->assertSame(1, $lowStockProduct->fresh()->stock_quantity);
+        $this->assertSame(0, Order::count());
+        $this->assertSame(0, OrderItem::count());
+    }
 }

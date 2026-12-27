@@ -96,4 +96,28 @@ class ProductApiTest extends TestCase
 
         $this->assertCount(2, Product::active()->get());
     }
+
+    public function test_in_stock_scope_filters_products_by_minimum_quantity()
+    {
+        Product::factory()->create(['stock_quantity' => 0]);
+        Product::factory()->create(['stock_quantity' => 2]);
+        Product::factory()->create(['stock_quantity' => 5]);
+
+        $this->assertCount(2, Product::inStock()->get());
+        $this->assertCount(1, Product::inStock(3)->get());
+        $this->assertCount(1, Product::inStock(5)->get());
+        $this->assertCount(0, Product::inStock(6)->get());
+    }
+
+    public function test_available_for_order_scope_requires_active_and_sufficient_stock()
+    {
+        $available = Product::factory()->create(['is_active' => true, 'stock_quantity' => 5]);
+        Product::factory()->create(['is_active' => false, 'stock_quantity' => 5]);
+        Product::factory()->create(['is_active' => true, 'stock_quantity' => 2]);
+
+        $results = Product::availableForOrder(3)->get();
+
+        $this->assertCount(1, $results);
+        $this->assertTrue($results->first()->is($available));
+    }
 }
