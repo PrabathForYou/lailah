@@ -55,6 +55,7 @@ class Kernel extends HttpKernel
     protected $middlewareAliases = [
         'auth' => \App\Http\Middleware\Authenticate::class,
         'throttle' => \Illuminate\Routing\Middleware\ThrottleRequests::class,
-        'redis.auth' => \App\Http\Middleware\RedisTokenAuth::class
+        'redis.auth' => \App\Http\Middleware\RedisTokenAuth::class,
+        'admin' => \App\Http\Middleware\AdminMiddleware::class,
     ];
 }
