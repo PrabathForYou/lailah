@@ -15,13 +15,17 @@ class ProductApiTest extends TestCase
 
     protected $token;
     protected $user;
+    protected $nonAdminToken;
+    protected $nonAdminUser;
 
     protected function setUp(): void
     {
         parent::setUp();
-        $this->user = User::factory()->create();
+        $this->user = User::factory()->admin()->create();
+        $this->nonAdminUser = User::factory()->create();
         $tokenService = new RedisTokenService();
         $this->token = $tokenService->createToken($this->user->id);
+        $this->nonAdminToken = $tokenService->createToken($this->nonAdminUser->id);
     }
 
     public function test_can_list_products()
@@ -87,6 +91,44 @@ class ProductApiTest extends TestCase
 
         $response->assertStatus(422)
             ->assertJsonValidationErrors(['category_id']);
+    }
+
+    public function test_admin_can_delete_product()
+    {
+        $product = Product::factory()->create();
+
+        $response = $this->withHeader('Authorization', 'Bearer ' . $this->token)
+            ->deleteJson("/api/products/{$product->id}");
+
+        $response->assertStatus(200);
+        $this->assertDatabaseMissing('products', ['id' => $product->id]);
+    }
+
+    public function test_non_admin_cannot_create_update_or_delete_products()
+    {
+        $product = Product::factory()->create();
+
+        $this->assertFalse($this->nonAdminUser->is_admin);
+
+        $this->withHeader('Authorization', 'Bearer ' . $this->nonAdminToken)
+            ->postJson('/api/products', [
+                'name' => 'Unauthorized Product',
+                'price' => 50,
+                'stock_quantity' => 5,
+            ])
+            ->assertStatus(403);
+
+        $this->withHeader('Authorization', 'Bearer ' . $this->nonAdminToken)
+            ->putJson("/api/products/{$product->id}", [
+                'name' => 'Updated Name',
+            ])
+            ->assertStatus(403);
+
+        $this->withHeader('Authorization', 'Bearer ' . $this->nonAdminToken)
+            ->deleteJson("/api/products/{$product->id}")
+            ->assertStatus(403);
+
+        $this->assertDatabaseHas('products', ['id' => $product->id]);
     }
 
     public function test_active_scope_filters_inactive_products()
