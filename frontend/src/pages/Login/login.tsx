@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { loginUser } from "../../services/authService";
+import { useAuth } from "../../context/AuthenticationContext";
 import logoBackgroundRemoved from "../../assets/logo-background-removed.png";
 import { toast } from "react-toastify";
 
 const LoginPage = () => {
   const navigate = useNavigate();
+  const { login } = useAuth();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -15,7 +16,7 @@ const LoginPage = () => {
     e.preventDefault();
     setError("");
     setLoading(true);
-    loginUser(email, password)
+    login(email, password)
       .then(() => {
         navigate("/dashboard", { replace: true });
       })
