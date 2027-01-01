@@ -210,4 +210,106 @@ class OrderApiTest extends TestCase
         $this->assertSame(0, Order::count());
         $this->assertSame(0, OrderItem::count());
     }
+
+    public function test_owner_can_view_own_order()
+    {
+        $order = Order::create([
+            'user_id' => $this->user->id,
+            'total_price' => 75.00,
+            'status' => Order::STATUS_PENDING,
+        ]);
+
+        $response = $this->withHeader('Authorization', 'Bearer ' . $this->token)
+            ->getJson("/api/orders/{$order->id}");
+
+        $response->assertStatus(200)
+            ->assertJsonFragment([
+                'id' => $order->id,
+                'user_id' => $this->user->id,
+            ]);
+    }
+
+    public function test_user_cannot_view_another_users_order()
+    {
+        $otherUser = User::factory()->customer()->create();
+        $otherOrder = Order::create([
+            'user_id' => $otherUser->id,
+            'total_price' => 120.00,
+            'status' => Order::STATUS_PENDING,
+        ]);
+
+        $response = $this->withHeader('Authorization', 'Bearer ' . $this->token)
+            ->getJson("/api/orders/{$otherOrder->id}");
+
+        $response->assertStatus(403);
+    }
+
+    public function test_seller_cannot_view_another_users_order()
+    {
+        $seller = User::factory()->seller()->create();
+        $tokenService = new RedisTokenService();
+        $sellerToken = $tokenService->createToken($seller->id);
+
+        $order = Order::create([
+            'user_id' => $this->user->id,
+            'total_price' => 90.00,
+            'status' => Order::STATUS_PENDING,
+        ]);
+
+        $response = $this->withHeader('Authorization', 'Bearer ' . $sellerToken)
+            ->getJson("/api/orders/{$order->id}");
+
+        $response->assertStatus(403);
+    }
+
+    public function test_admin_can_view_any_users_order()
+    {
+        $admin = User::factory()->admin()->create();
+        $tokenService = new RedisTokenService();
+        $adminToken = $tokenService->createToken($admin->id);
+
+        $order = Order::create([
+            'user_id' => $this->user->id,
+            'total_price' => 150.00,
+            'status' => Order::STATUS_PENDING,
+        ]);
+
+        $response = $this->withHeader('Authorization', 'Bearer ' . $adminToken)
+            ->getJson("/api/orders/{$order->id}");
+
+        $response->assertStatus(200)
+            ->assertJsonFragment([
+                'id' => $order->id,
+                'user_id' => $this->user->id,
+            ]);
+    }
+
+    public function test_customer_lists_only_own_orders_while_admin_lists_all_orders()
+    {
+        $otherUser = User::factory()->customer()->create();
+        $admin = User::factory()->admin()->create();
+        $tokenService = new RedisTokenService();
+        $adminToken = $tokenService->createToken($admin->id);
+
+        Order::create([
+            'user_id' => $this->user->id,
+            'total_price' => 50.00,
+            'status' => Order::STATUS_PENDING,
+        ]);
+        Order::create([
+            'user_id' => $otherUser->id,
+            'total_price' => 80.00,
+            'status' => Order::STATUS_PENDING,
+        ]);
+
+        $this->withHeader('Authorization', 'Bearer ' . $this->token)
+            ->getJson('/api/orders')
+            ->assertStatus(200)
+            ->assertJsonCount(1);
+
+        $this->withHeader('Authorization', 'Bearer ' . $adminToken)
+            ->getJson('/api/orders')
+            ->assertStatus(200)
+            ->assertJsonCount(2);
+    }
 }

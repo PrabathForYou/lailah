@@ -17,6 +17,7 @@ class ProductFactory extends Factory
             'price' => $this->faker->randomFloat(2, 1, 1000),
             'stock_quantity' => $this->faker->numberBetween(10, 100),
             'category_id' => null,
+            'user_id' => null,
             'is_active' => true,
         ];
     }

@@ -15,17 +15,26 @@ class ProductApiTest extends TestCase
 
     protected $token;
     protected $user;
-    protected $nonAdminToken;
-    protected $nonAdminUser;
+    protected $customerToken;
+    protected $customerUser;
+    protected $sellerToken;
+    protected $sellerUser;
+    protected $otherSellerToken;
+    protected $otherSellerUser;
 
     protected function setUp(): void
     {
         parent::setUp();
         $this->user = User::factory()->admin()->create();
-        $this->nonAdminUser = User::factory()->create();
+        $this->customerUser = User::factory()->customer()->create();
+        $this->sellerUser = User::factory()->seller()->create();
+        $this->otherSellerUser = User::factory()->seller()->create();
+
         $tokenService = new RedisTokenService();
         $this->token = $tokenService->createToken($this->user->id);
-        $this->nonAdminToken = $tokenService->createToken($this->nonAdminUser->id);
+        $this->customerToken = $tokenService->createToken($this->customerUser->id);
+        $this->sellerToken = $tokenService->createToken($this->sellerUser->id);
+        $this->otherSellerToken = $tokenService->createToken($this->otherSellerUser->id);
     }
 
     public function test_can_list_products()
@@ -33,6 +42,14 @@ class ProductApiTest extends TestCase
         Product::factory()->count(3)->create();
         $response = $this->getJson('/api/products');
         $response->assertStatus(200)->assertJsonCount(3);
+    }
+
+    public function test_can_show_product()
+    {
+        $product = Product::factory()->create();
+        $response = $this->getJson("/api/products/{$product->id}");
+        $response->assertStatus(200)
+            ->assertJsonFragment(['id' => $product->id]);
     }
 
     public function test_can_create_product()
@@ -44,7 +61,10 @@ class ProductApiTest extends TestCase
                 'stock_quantity' => 10,
             ]);
         $response->assertStatus(201)
-            ->assertJsonFragment(['is_active' => true]);
+            ->assertJsonFragment([
+                'is_active' => true,
+                'user_id' => $this->user->id,
+            ]);
     }
 
     public function test_can_create_and_update_product_with_category_and_is_active()
@@ -93,9 +113,16 @@ class ProductApiTest extends TestCase
             ->assertJsonValidationErrors(['category_id']);
     }
 
-    public function test_admin_can_delete_product()
+    public function test_admin_can_update_and_delete_any_product()
     {
-        $product = Product::factory()->create();
+        $product = Product::factory()->create(['user_id' => $this->sellerUser->id]);
+
+        $this->withHeader('Authorization', 'Bearer ' . $this->token)
+            ->putJson("/api/products/{$product->id}", [
+                'name' => 'Admin Updated Name',
+            ])
+            ->assertStatus(200)
+            ->assertJsonFragment(['name' => 'Admin Updated Name']);
 
         $response = $this->withHeader('Authorization', 'Bearer ' . $this->token)
             ->deleteJson("/api/products/{$product->id}");
@@ -104,13 +131,13 @@ class ProductApiTest extends TestCase
         $this->assertDatabaseMissing('products', ['id' => $product->id]);
     }
 
-    public function test_non_admin_cannot_create_update_or_delete_products()
+    public function test_customer_cannot_create_update_or_delete_products()
     {
-        $product = Product::factory()->create();
+        $product = Product::factory()->create(['user_id' => $this->sellerUser->id]);
 
-        $this->assertFalse($this->nonAdminUser->is_admin);
+        $this->assertSame(User::ROLE_CUSTOMER, $this->customerUser->role);
 
-        $this->withHeader('Authorization', 'Bearer ' . $this->nonAdminToken)
+        $this->withHeader('Authorization', 'Bearer ' . $this->customerToken)
             ->postJson('/api/products', [
                 'name' => 'Unauthorized Product',
                 'price' => 50,
@@ -118,17 +145,78 @@ class ProductApiTest extends TestCase
             ])
             ->assertStatus(403);
 
-        $this->withHeader('Authorization', 'Bearer ' . $this->nonAdminToken)
+        $this->withHeader('Authorization', 'Bearer ' . $this->customerToken)
             ->putJson("/api/products/{$product->id}", [
                 'name' => 'Updated Name',
             ])
             ->assertStatus(403);
 
-        $this->withHeader('Authorization', 'Bearer ' . $this->nonAdminToken)
+        $this->withHeader('Authorization', 'Bearer ' . $this->customerToken)
             ->deleteJson("/api/products/{$product->id}")
             ->assertStatus(403);
 
         $this->assertDatabaseHas('products', ['id' => $product->id]);
+    }
+
+    public function test_seller_can_create_update_and_delete_own_product()
+    {
+        $createResponse = $this->withHeader('Authorization', 'Bearer ' . $this->sellerToken)
+            ->postJson('/api/products', [
+                'name' => 'Seller Product',
+                'price' => 45.00,
+                'stock_quantity' => 12,
+                'user_id' => $this->otherSellerUser->id,
+            ]);
+
+        $createResponse->assertStatus(201)
+            ->assertJsonFragment([
+                'name' => 'Seller Product',
+                'user_id' => $this->sellerUser->id,
+            ]);
+
+        $productId = $createResponse->json('id');
+
+        $this->withHeader('Authorization', 'Bearer ' . $this->sellerToken)
+            ->putJson("/api/products/{$productId}", [
+                'name' => 'Seller Updated Product',
+            ])
+            ->assertStatus(200)
+            ->assertJsonFragment(['name' => 'Seller Updated Product']);
+
+        $this->withHeader('Authorization', 'Bearer ' . $this->sellerToken)
+            ->deleteJson("/api/products/{$productId}")
+            ->assertStatus(200);
+
+        $this->assertDatabaseMissing('products', ['id' => $productId]);
+    }
+
+    public function test_seller_cannot_update_or_delete_another_sellers_or_unowned_product()
+    {
+        $otherProduct = Product::factory()->create(['user_id' => $this->otherSellerUser->id]);
+        $unownedProduct = Product::factory()->create(['user_id' => null]);
+
+        $this->withHeader('Authorization', 'Bearer ' . $this->sellerToken)
+            ->putJson("/api/products/{$otherProduct->id}", [
+                'name' => 'Hijacked Name',
+            ])
+            ->assertStatus(403);
+
+        $this->withHeader('Authorization', 'Bearer ' . $this->sellerToken)
+            ->deleteJson("/api/products/{$otherProduct->id}")
+            ->assertStatus(403);
+
+        $this->withHeader('Authorization', 'Bearer ' . $this->sellerToken)
+            ->putJson("/api/products/{$unownedProduct->id}", [
+                'name' => 'Hijacked Unowned Name',
+            ])
+            ->assertStatus(403);
+
+        $this->withHeader('Authorization', 'Bearer ' . $this->sellerToken)
+            ->deleteJson("/api/products/{$unownedProduct->id}")
+            ->assertStatus(403);
+
+        $this->assertDatabaseHas('products', ['id' => $otherProduct->id]);
+        $this->assertDatabaseHas('products', ['id' => $unownedProduct->id]);
     }
 
     public function test_active_scope_filters_inactive_products()
