@@ -1,9 +1,8 @@
-import { useContext, useState } from "react";
+import { useContext, useMemo, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import logoBackgroundRemoved from "../assets/logo-background-removed.png";
-import { AuthenticationContext } from "../routes/AppRoute";
+import { AuthenticationContext } from "../context/AuthenticationContext";
 import { useOptionalCart } from "../context/CartContext";
-import { logoutUser } from "../services/authService";
 
 export interface HeaderProps {
   cartItemCount?: number;
@@ -15,20 +14,34 @@ interface NavItem {
   sectionId?: string;
 }
 
-const NAV_ITEMS: NavItem[] = [
+const BASE_NAV_ITEMS: NavItem[] = [
   { label: "Dashboard", to: "/dashboard" },
   { label: "Products", to: "/dashboard#products", sectionId: "products" },
   { label: "Cart", to: "/dashboard#cart", sectionId: "cart" },
 ];
 
 export const Header = ({ cartItemCount }: HeaderProps) => {
-  const { isAuthenticated } = useContext(AuthenticationContext);
+  const { isAuthenticated, user, role, logout } = useContext(
+    AuthenticationContext
+  );
   const cart = useOptionalCart();
   const location = useLocation();
   const navigate = useNavigate();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const itemCount = cartItemCount ?? cart?.totalItems ?? 0;
+  const canAccessMyShop =
+    isAuthenticated && (role === "seller" || role === "admin");
+
+  const navItems = useMemo<NavItem[]>(() => {
+    if (!canAccessMyShop) {
+      return BASE_NAV_ITEMS;
+    }
+    return [
+      ...BASE_NAV_ITEMS,
+      { label: "My Shop", to: "/seller/products" },
+    ];
+  }, [canAccessMyShop]);
 
   const isActive = (item: NavItem) => {
     if (item.sectionId) {
@@ -36,6 +49,9 @@ export const Header = ({ cartItemCount }: HeaderProps) => {
         location.pathname === "/dashboard" &&
         location.hash === `#${item.sectionId}`
       );
+    }
+    if (item.to === "/seller/products") {
+      return location.pathname.startsWith("/seller");
     }
     return location.pathname === item.to && !location.hash;
   };
@@ -65,7 +81,7 @@ export const Header = ({ cartItemCount }: HeaderProps) => {
 
   const handleLogout = () => {
     setMobileMenuOpen(false);
-    logoutUser();
+    logout();
     navigate("/login", { replace: true });
   };
 
@@ -97,7 +113,7 @@ export const Header = ({ cartItemCount }: HeaderProps) => {
           aria-label="Primary navigation"
           className="hidden md:flex items-center gap-1"
         >
-          {NAV_ITEMS.map((item) => {
+          {navItems.map((item) => {
             const active = isActive(item);
             return (
               <Link
@@ -156,28 +172,40 @@ export const Header = ({ cartItemCount }: HeaderProps) => {
           {/* Auth Actions (Desktop) */}
           <div className="hidden md:flex items-center gap-2">
             {isAuthenticated ? (
-              <button
-                type="button"
-                onClick={handleLogout}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-[#3d3a3d] bg-[#242424] px-3.5 py-2 text-sm font-medium text-gray-300 transition-colors hover:border-red-500/40 hover:bg-red-500/10 hover:text-red-300"
-              >
-                <svg
-                  xmlns="http://www.w3.org/2000/svg"
-                  className="h-4 w-4"
-                  fill="none"
-                  viewBox="0 0 24 24"
-                  stroke="currentColor"
-                  strokeWidth={1.75}
-                  aria-hidden="true"
+              <>
+                {user && (
+                  <span className="hidden lg:inline-flex items-center gap-1.5 rounded-lg border border-[#3d3a3d] bg-[#242424] px-2.5 py-1.5 text-xs text-gray-300">
+                    <span className="max-w-28 truncate font-medium text-white">
+                      {user.full_name || user.first_name || user.email}
+                    </span>
+                    <span className="rounded bg-purple-600/20 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-purple-300">
+                      {user.role}
+                    </span>
+                  </span>
+                )}
+                <button
+                  type="button"
+                  onClick={handleLogout}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#3d3a3d] bg-[#242424] px-3.5 py-2 text-sm font-medium text-gray-300 transition-colors hover:border-red-500/40 hover:bg-red-500/10 hover:text-red-300"
                 >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    d="M15.75 9V5.25A2.25 2.25 0 0 0 13.5 3h-6a2.25 2.25 0 0 0-2.25 2.25v13.5A2.25 2.25 0 0 0 7.5 21h6a2.25 2.25 0 0 0 2.25-2.25V15m3 0 3-3m0 0-3-3m3 3H9"
-                  />
-                </svg>
-                <span>Sign out</span>
-              </button>
+                  <svg
+                    xmlns="http://www.w3.org/2000/svg"
+                    className="h-4 w-4"
+                    fill="none"
+                    viewBox="0 0 24 24"
+                    stroke="currentColor"
+                    strokeWidth={1.75}
+                    aria-hidden="true"
+                  >
+                    <path
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      d="M15.75 9V5.25A2.25 2.25 0 0 0 13.5 3h-6a2.25 2.25 0 0 0-2.25 2.25v13.5A2.25 2.25 0 0 0 7.5 21h6a2.25 2.25 0 0 0 2.25-2.25V15m3 0 3-3m0 0-3-3m3 3H9"
+                    />
+                  </svg>
+                  <span>Sign out</span>
+                </button>
+              </>
             ) : (
               <>
                 <Link
@@ -243,7 +271,7 @@ export const Header = ({ cartItemCount }: HeaderProps) => {
       {mobileMenuOpen && (
         <div className="border-t border-[#3d3a3d] bg-[#2d2a2d] px-4 py-3 md:hidden">
           <nav aria-label="Mobile navigation" className="flex flex-col gap-1">
-            {NAV_ITEMS.map((item) => {
+            {navItems.map((item) => {
               const active = isActive(item);
               return (
                 <Link
