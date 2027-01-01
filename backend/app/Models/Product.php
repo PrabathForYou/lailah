@@ -24,6 +24,7 @@ class Product extends Model
         'price',
         'stock_quantity',
         'category_id',
+        'user_id',
         'is_active',
     ];
 
@@ -45,6 +46,7 @@ class Product extends Model
         'price' => 'decimal:2',
         'stock_quantity' => 'integer',
         'category_id' => 'integer',
+        'user_id' => 'integer',
         'is_active' => 'boolean',
     ];
 
@@ -98,6 +100,14 @@ class Product extends Model
     public function category(): BelongsTo
     {
         return $this->belongsTo(Category::class);
+    }
+
+    /**
+     * Get the user that owns the product.
+     */
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class);
     }
 
     /**

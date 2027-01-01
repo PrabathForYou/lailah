@@ -11,13 +11,21 @@ use Illuminate\Validation\ValidationException;
 
 class OrderController extends Controller
 {
-    public function index()
+    public function index(Request $request)
     {
-        return auth()->user()->orders()->with('orderItems.product')->get();
+        $this->authorize('viewAny', Order::class);
+
+        if ($request->user()->isAdmin()) {
+            return Order::with('orderItems.product')->get();
+        }
+
+        return $request->user()->orders()->with('orderItems.product')->get();
     }
 
     public function store(Request $request)
     {
+        $this->authorize('create', Order::class);
+
         $validated = $request->validate([
             'items' => 'required|array|min:1',
             'items.*.product_id' => 'required|integer|exists:products,id',
@@ -49,7 +57,10 @@ class OrderController extends Controller
 
     public function show($id)
     {
-        return Order::with('orderItems.product')->findOrFail($id);
+        $order = Order::with('orderItems.product')->findOrFail($id);
+        $this->authorize('view', $order);
+
+        return $order;
     }
 
     /**
